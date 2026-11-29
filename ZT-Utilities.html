@@ -15,6 +15,7 @@
     margin:0; min-height:100vh; background:var(--bg); color:var(--text);
     font-family:var(--sans); display:flex; flex-direction:column; align-items:center; gap:28px; padding:32px 16px;
   }
+  textarea.bl{min-height:120px;}
   .grid.cmp{grid-template-columns:1fr 1fr;}
   .grid.cmp-out{grid-template-columns:2fr 1fr 1fr;}
   label.chk{display:flex; align-items:center; gap:6px; cursor:pointer;}
@@ -72,6 +73,17 @@
 </style>
 </head>
 <body>
+  <div class="card">
+    <div class="accent-bar"></div>
+    <h1>&gt;_ Blacklist</h1>
+    <p class="sub">// IPs listed here are ignored by every tool on this page</p>
+    <div class="field">
+      <label for="blacklist">Blacklisted IPs <span class="n" id="n-bl">(0)</span></label>
+      <textarea id="blacklist" class="bl" spellcheck="false" autocomplete="off"
+                placeholder="One IP per line (commas or spaces also work)&hellip;"></textarea>
+    </div>
+  </div>
+
   <div class="card">
     <div class="accent-bar"></div>
     <h1>&gt;_ Log Parser</h1>
@@ -180,6 +192,7 @@
     <ul class="tips">
       <li>One item per line, blank lines and extra spaces ignored</li>
       <li>Duplicates removed, order follows List A</li>
+      <li>Lines containing a blacklisted IP are skipped</li>
     </ul>
   </div>
 
@@ -201,6 +214,13 @@
   const BTC_TAGGED_RE = /\baddress\s*:?\s*([A-Za-z0-9]{20,64})\b(?:\s+using\s+key\s*:?\s*([A-Za-z0-9]+))?/gi;
   const BTC_BARE_RE = /\b[13][A-Za-z0-9]{25,34}\b/g;
 
+  // ---- Blacklist (shared by every tool) ----
+  const blEl = $('blacklist');
+  const BL_STORE = 'zt-blacklist';
+  const tokens = t => t.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+  const blacklist = () => new Set(tokens(blEl.value));
+  try { blEl.value = localStorage.getItem(BL_STORE) || ''; } catch (e) {}
+
   const uniq = (arr, skip) => {
     const seen = new Set(), out = [];
     for (const v of arr) {
@@ -212,7 +232,8 @@
 
   function parse() {
     const text = inEl.value;
-    const skip = new Set(exEl.value.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean));
+    const ex = tokens(exEl.value);
+    const skip = new Set([...ex, ...blacklist()]);
 
     const ips = uniq(text.match(IP_RE) || [], skip);
 
@@ -238,7 +259,7 @@
     $('n-ip').textContent = '(' + ips.length + ')';
     $('n-bank').textContent = '(' + banks.length + ')';
     $('n-btc').textContent = '(' + btc.length + ')';
-    $('n-ex').textContent = '(' + skip.size + ')';
+    $('n-ex').textContent = '(' + new Set(ex).size + ')';
 
     try { localStorage.setItem(STORE, JSON.stringify({ log: inEl.value, ex: exEl.value })); } catch (e) {}
     return { ips, banks, btc };
@@ -299,7 +320,10 @@
       for (const v of arr) { const k = norm(v); if (!m.has(k)) m.set(k, v); }
       return m;
     };
-    const A = dedupe(lines(aEl.value)), B = dedupe(lines(bEl.value));
+    // Drop a line if it is a blacklisted IP or contains one.
+    const bl = blacklist();
+    const allowed = s => !bl.has(s) && !(s.match(IP_RE) || []).some(ip => bl.has(ip));
+    const A = dedupe(lines(aEl.value).filter(allowed)), B = dedupe(lines(bEl.value).filter(allowed));
     const both = [], onlyA = [], onlyB = [];
     for (const [k, v] of A) (B.has(k) ? both : onlyA).push(v);
     for (const [k, v] of B) if (!A.has(k)) onlyB.push(v);
@@ -327,6 +351,14 @@
   } catch (e) {}
 
   compare();
+
+  function onBlacklist() {
+    $('n-bl').textContent = '(' + blacklist().size + ')';
+    try { localStorage.setItem(BL_STORE, blEl.value); } catch (e) {}
+    parse(); compare();
+  }
+  blEl.addEventListener('input', onBlacklist);
+  onBlacklist();
 })();
 </script>
 </body>
