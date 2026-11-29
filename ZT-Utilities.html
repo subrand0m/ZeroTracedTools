@@ -13,8 +13,12 @@
   *{box-sizing:border-box;}
   body{
     margin:0; min-height:100vh; background:var(--bg); color:var(--text);
-    font-family:var(--sans); display:flex; align-items:flex-start; justify-content:center; padding:32px 16px;
+    font-family:var(--sans); display:flex; flex-direction:column; align-items:center; gap:28px; padding:32px 16px;
   }
+  .grid.cmp{grid-template-columns:1fr 1fr;}
+  .grid.cmp-out{grid-template-columns:2fr 1fr 1fr;}
+  label.chk{display:flex; align-items:center; gap:6px; cursor:pointer;}
+  @media (max-width:720px){ .grid.cmp, .grid.cmp-out{grid-template-columns:1fr;} }
   .card{
     width:100%; max-width:960px;
     background:linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
@@ -126,6 +130,59 @@
     <p class="note"><a href="./index.html">&larr; back</a></p>
   </div>
 
+  <div class="card">
+    <div class="accent-bar"></div>
+    <h1>&gt;_ List Compare</h1>
+    <p class="sub">// paste two lists, see what they have in common</p>
+
+    <div class="grid cmp">
+      <div class="field">
+        <label for="cmp-a">List A <span class="n" id="n-a">(0)</span></label>
+        <textarea id="cmp-a" spellcheck="false" autocomplete="off" placeholder="One item per line&hellip;"></textarea>
+      </div>
+      <div class="field">
+        <label for="cmp-b">List B <span class="n" id="n-b">(0)</span></label>
+        <textarea id="cmp-b" spellcheck="false" autocomplete="off" placeholder="One item per line&hellip;"></textarea>
+      </div>
+    </div>
+
+    <h2>Results</h2>
+    <div class="grid cmp-out out" aria-live="polite">
+      <div class="field">
+        <div class="head">
+          <label for="out-both">In both <span class="n" id="n-both">(0)</span></label>
+          <button type="button" class="mini" data-copy="out-both">Copy</button>
+        </div>
+        <textarea id="out-both" readonly spellcheck="false"></textarea>
+      </div>
+      <div class="field">
+        <div class="head">
+          <label for="out-onlya">Only in A <span class="n" id="n-onlya">(0)</span></label>
+          <button type="button" class="mini" data-copy="out-onlya">Copy</button>
+        </div>
+        <textarea id="out-onlya" readonly spellcheck="false"></textarea>
+      </div>
+      <div class="field">
+        <div class="head">
+          <label for="out-onlyb">Only in B <span class="n" id="n-onlyb">(0)</span></label>
+          <button type="button" class="mini" data-copy="out-onlyb">Copy</button>
+        </div>
+        <textarea id="out-onlyb" readonly spellcheck="false"></textarea>
+      </div>
+    </div>
+
+    <div class="bar">
+      <label class="chk"><input type="checkbox" id="cmp-case"> Match case</label>
+      <button type="button" class="bad" id="cmp-clear">Clear lists</button>
+      <span class="spacer"></span>
+    </div>
+
+    <ul class="tips">
+      <li>One item per line, blank lines and extra spaces ignored</li>
+      <li>Duplicates removed, order follows List A</li>
+    </ul>
+  </div>
+
 <script>
 (() => {
   'use strict';
@@ -229,6 +286,47 @@
   } catch (e) {}
 
   parse();
+
+  // ---- List Compare ----
+  const aEl = $('cmp-a'), bEl = $('cmp-b'), caseEl = $('cmp-case');
+  const CMP_STORE = 'zt-list-compare';
+  const lines = t => t.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+  function compare() {
+    const norm = caseEl.checked ? s => s : s => s.toLowerCase();
+    const dedupe = arr => {
+      const m = new Map();
+      for (const v of arr) { const k = norm(v); if (!m.has(k)) m.set(k, v); }
+      return m;
+    };
+    const A = dedupe(lines(aEl.value)), B = dedupe(lines(bEl.value));
+    const both = [], onlyA = [], onlyB = [];
+    for (const [k, v] of A) (B.has(k) ? both : onlyA).push(v);
+    for (const [k, v] of B) if (!A.has(k)) onlyB.push(v);
+
+    $('out-both').value = both.join('\n');
+    $('out-onlya').value = onlyA.join('\n');
+    $('out-onlyb').value = onlyB.join('\n');
+    $('n-a').textContent = '(' + A.size + ')';
+    $('n-b').textContent = '(' + B.size + ')';
+    $('n-both').textContent = '(' + both.length + ')';
+    $('n-onlya').textContent = '(' + onlyA.length + ')';
+    $('n-onlyb').textContent = '(' + onlyB.length + ')';
+
+    try { localStorage.setItem(CMP_STORE, JSON.stringify({ a: aEl.value, b: bEl.value, cs: caseEl.checked })); } catch (e) {}
+  }
+
+  aEl.addEventListener('input', compare);
+  bEl.addEventListener('input', compare);
+  caseEl.addEventListener('change', compare);
+  $('cmp-clear').addEventListener('click', () => { aEl.value = ''; bEl.value = ''; compare(); aEl.focus(); toast('Lists cleared'); });
+
+  try {
+    const s = JSON.parse(localStorage.getItem(CMP_STORE) || 'null');
+    if (s) { aEl.value = s.a || ''; bEl.value = s.b || ''; caseEl.checked = !!s.cs; }
+  } catch (e) {}
+
+  compare();
 })();
 </script>
 </body>
