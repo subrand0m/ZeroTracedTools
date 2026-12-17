@@ -258,12 +258,12 @@
   const LINE_TAG_RE = new RegExp('^\\s*\\[(' + IP_SRC + ')\\]');
   const acctHost = (text, end) => {
     const m = ACC_HOST_RE.exec(text.slice(end, end + 40));
-    if (!m) return '';
-    if (m[1] || !/^localhost$/i.test(m[2])) return m[1] || m[2];
+    if (!m) return { host: '', local: false };
+    if (m[1] || !/^localhost$/i.test(m[2])) return { host: m[1] || m[2], local: false };
     const set = lhEl.value.trim();
-    if (set) return set;
+    if (set) return { host: set, local: true };
     const tag = LINE_TAG_RE.exec(text.slice(text.lastIndexOf('\n', end) + 1));
-    return tag ? tag[1] : 'localhost';
+    return { host: tag ? tag[1] : 'localhost', local: true };
   };
   // BTC: in-game addresses aren't strict base58 (they can contain l, I, O, 0), so match
   // anything written after "address", plus any bare 26-35 char token starting with 1 or 3.
@@ -299,12 +299,15 @@
     const addAcct = (num, end) => {
       if (skip.has(num)) return;
       const host = acctHost(text, end);
-      if (!accts.has(num)) accts.set(num, host);
-      else if (host && !accts.get(num)) accts.set(num, host);
+      if (!accts.has(num) || (host.host && !accts.get(num).host)) accts.set(num, host);
     };
     for (const m of text.matchAll(ACC_TAGGED_RE)) addAcct(m[1], m.index + m[0].length);
     for (const m of text.matchAll(ACC_BARE_RE)) addAcct(m[0], m.index + m[0].length);
-    const banks = [...accts].map(([n, h]) => h ? n + ' @ ' + h : n);
+    // Grouped for easy selecting: localhost accounts first, then by host, hostless last.
+    const rank = h => h.local ? 0 : h.host ? 1 : 2;
+    const banks = [...accts]
+      .sort(([, a], [, b]) => rank(a) - rank(b) || (rank(a) === 1 ? a.host.localeCompare(b.host, undefined, { numeric: true }) : 0))
+      .map(([n, h]) => h.host ? n + ' @ ' + h.host : n);
 
     // address -> key (first key seen wins; a keyless sighting never erases one).
     const wallets = new Map();
