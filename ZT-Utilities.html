@@ -240,6 +240,18 @@
   // Bank accounts: any number written as "account #N" / "acc N", plus any standalone 9-digit number.
   const ACC_TAGGED_RE = /\bacc(?:ount)?\s*(?:#|no\.?|number)?\s*:?\s*#?(\d{4,12})\b/gi;
   const ACC_BARE_RE = /(?<![\d.\-:])\d{9}(?![\d.\-:])/g;
+  // Where an account lives: "#N (1.2.3.4)" or "#N at 1.2.3.4" / "#N at localhost", right after the number.
+  // "localhost" resolves to the [IP] tag at the start of that log line, when there is one.
+  const IP_SRC = IP_RE.source;
+  const ACC_HOST_RE = new RegExp('^\\s*(?:\\(\\s*(' + IP_SRC + ')\\s*\\)|at\\s+(' + IP_SRC + '|localhost)\\b)', 'i');
+  const LINE_TAG_RE = new RegExp('^\\s*\\[(' + IP_SRC + ')\\]');
+  const acctHost = (text, end) => {
+    const m = ACC_HOST_RE.exec(text.slice(end, end + 40));
+    if (!m) return '';
+    if (m[1] || !/^localhost$/i.test(m[2])) return m[1] || m[2];
+    const tag = LINE_TAG_RE.exec(text.slice(text.lastIndexOf('\n', end) + 1));
+    return tag ? tag[1] + ' (localhost)' : 'localhost';
+  };
   // BTC: in-game addresses aren't strict base58 (they can contain l, I, O, 0), so match
   // anything written after "address", plus any bare 26-35 char token starting with 1 or 3.
   // The optional "using key <key>" that follows an address is captured alongside it.
@@ -269,10 +281,17 @@
 
     const ips = uniq(text.match(IP_RE) || [], skip);
 
-    const accRaw = [];
-    for (const m of text.matchAll(ACC_TAGGED_RE)) accRaw.push(m[1]);
-    for (const m of text.matchAll(ACC_BARE_RE)) accRaw.push(m[0]);
-    const banks = uniq(accRaw, skip);
+    // account -> host (first host seen wins; a hostless sighting never erases one).
+    const accts = new Map();
+    const addAcct = (num, end) => {
+      if (skip.has(num)) return;
+      const host = acctHost(text, end);
+      if (!accts.has(num)) accts.set(num, host);
+      else if (host && !accts.get(num)) accts.set(num, host);
+    };
+    for (const m of text.matchAll(ACC_TAGGED_RE)) addAcct(m[1], m.index + m[0].length);
+    for (const m of text.matchAll(ACC_BARE_RE)) addAcct(m[0], m.index + m[0].length);
+    const banks = [...accts].map(([n, h]) => h ? n + ' @ ' + h : n);
 
     // address -> key (first key seen wins; a keyless sighting never erases one).
     const wallets = new Map();
