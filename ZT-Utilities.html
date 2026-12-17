@@ -261,9 +261,9 @@
     if (!m) return '';
     if (m[1] || !/^localhost$/i.test(m[2])) return m[1] || m[2];
     const set = lhEl.value.trim();
-    if (set) return set + ' (localhost)';
+    if (set) return set;
     const tag = LINE_TAG_RE.exec(text.slice(text.lastIndexOf('\n', end) + 1));
-    return tag ? tag[1] + ' (localhost)' : 'localhost';
+    return tag ? tag[1] : 'localhost';
   };
   // BTC: in-game addresses aren't strict base58 (they can contain l, I, O, 0), so match
   // anything written after "address", plus any bare 26-35 char token starting with 1 or 3.
