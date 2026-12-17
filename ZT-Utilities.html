@@ -69,6 +69,13 @@
   }
   .out textarea{min-height:200px;}
   textarea::placeholder{color:#4a5d7a;}
+  .lh{display:flex; align-items:center; gap:6px;}
+  .lh input{
+    font-family:var(--mono); font-size:12px; width:150px;
+    background:var(--surface2); color:var(--text);
+    border:1px solid var(--border); border-radius:6px; padding:.25rem .5rem;
+  }
+  .lh input:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
   textarea:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
 
   button{
@@ -116,7 +123,11 @@
 
     <div class="grid in">
       <div class="field">
-        <label for="input-log">Logs</label>
+        <div class="head">
+          <label for="input-log">Logs</label>
+          <span class="lh"><label for="localhost-ip">Localhost:</label>
+            <input type="text" id="localhost-ip" spellcheck="false" autocomplete="off" placeholder="IP address"></span>
+        </div>
         <textarea id="input-log" spellcheck="false" autocomplete="off"
                   placeholder="Paste one or more logs here&hellip;"></textarea>
       </div>
@@ -232,7 +243,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const inEl = $('input-log'), exEl = $('exclude-log');
+  const inEl = $('input-log'), exEl = $('exclude-log'), lhEl = $('localhost-ip');
   const STORE = 'zt-log-parser';
 
   // IPv4 with every octet 0-255, not glued to other digits/dots.
@@ -249,6 +260,8 @@
     const m = ACC_HOST_RE.exec(text.slice(end, end + 40));
     if (!m) return '';
     if (m[1] || !/^localhost$/i.test(m[2])) return m[1] || m[2];
+    const set = lhEl.value.trim();
+    if (set) return set + ' (localhost)';
     const tag = LINE_TAG_RE.exec(text.slice(text.lastIndexOf('\n', end) + 1));
     return tag ? tag[1] + ' (localhost)' : 'localhost';
   };
@@ -312,7 +325,7 @@
     $('n-btc').textContent = '(' + btc.length + ')';
     $('n-ex').textContent = '(' + new Set(ex).size + ')';
 
-    try { localStorage.setItem(STORE, JSON.stringify({ log: inEl.value, ex: exEl.value })); } catch (e) {}
+    try { localStorage.setItem(STORE, JSON.stringify({ log: inEl.value, ex: exEl.value, lh: lhEl.value })); } catch (e) {}
     return { ips, banks, btc };
   }
 
@@ -348,13 +361,14 @@
 
   inEl.addEventListener('input', parse);
   exEl.addEventListener('input', parse);
+  lhEl.addEventListener('input', parse);
   document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copy(b.dataset.copy)));
   $('save').addEventListener('click', save);
   $('clear').addEventListener('click', () => { inEl.value = ''; parse(); inEl.focus(); toast('Logs cleared'); });
 
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (s) { inEl.value = s.log || ''; exEl.value = s.ex || ''; }
+    if (s) { inEl.value = s.log || ''; exEl.value = s.ex || ''; lhEl.value = s.lh || ''; }
   } catch (e) {}
 
   parse();
